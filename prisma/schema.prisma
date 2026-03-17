@@ -1,0 +1,123 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Bot {
+  id        Int      @id @default(autoincrement())
+  token     String   @unique
+  username  String   @unique
+  isMain    Boolean  @default(false)
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now())
+}
+
+// Global hamkor kanallar — foydalanuvchi ovoz berishdan oldin obuna bo'lishi kerak
+model PartnerChannel {
+  id        Int      @id @default(autoincrement())
+  channelId String   @unique
+  title     String
+  url       String   // t.me invite link
+  createdAt DateTime @default(now())
+}
+
+model Post {
+  id        Int      @id @default(autoincrement())
+  title     String
+  body      String?
+  image     String?
+  active    Boolean  @default(true)
+  sent      Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  candidates   Candidate[]
+  sentChannels SentChannel[] // qaysi kanallarga yuborilgan (messageId tracking)
+  votes        Vote[]
+  voteSessions VoteSession[]
+}
+
+model Candidate {
+  id     Int    @id @default(autoincrement())
+  name   String
+  postId Int
+
+  post         Post          @relation(fields: [postId], references: [id], onDelete: Cascade)
+  votes        Vote[]
+  voteSessions VoteSession[]
+
+  @@index([postId])
+}
+
+// Post qaysi hamkor kanallarga yuborilgani (messageId saqlash uchun)
+model SentChannel {
+  id        Int    @id @default(autoincrement())
+  postId    Int
+  channelId String
+  messageId Int?   // Telegram message ID (yuborilgandan keyin)
+
+  post Post @relation(fields: [postId], references: [id], onDelete: Cascade)
+
+  @@unique([postId, channelId])
+  @@index([postId])
+}
+
+model User {
+  id           Int      @id @default(autoincrement())
+  telegramId   BigInt   @unique
+  username     String?
+  firstName    String?
+  lastName     String?
+  phoneNumber  String?
+  languageCode String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  votes        Vote[]
+  voteSessions VoteSession[]
+}
+
+enum VoteSessionStatus {
+  PENDING
+  SUBSCRIBED
+  VOTED
+}
+
+model VoteSession {
+  id          Int                @id @default(autoincrement())
+  userId      Int
+  postId      Int
+  candidateId Int
+  status      VoteSessionStatus  @default(PENDING)
+  createdAt   DateTime           @default(now())
+  updatedAt   DateTime           @updatedAt
+
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  post      Post      @relation(fields: [postId], references: [id], onDelete: Cascade)
+  candidate Candidate @relation(fields: [candidateId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, postId])
+  @@index([postId])
+  @@index([candidateId])
+  @@index([status])
+}
+
+model Vote {
+  id          Int      @id @default(autoincrement())
+  userId      Int
+  postId      Int
+  candidateId Int
+  createdAt   DateTime @default(now())
+
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  post      Post      @relation(fields: [postId], references: [id], onDelete: Cascade)
+  candidate Candidate @relation(fields: [candidateId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, postId])
+  @@index([candidateId])
+  @@index([postId])
+}
